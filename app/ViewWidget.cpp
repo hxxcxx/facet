@@ -5,9 +5,21 @@
 #include <QWheelEvent>
 
 #include <AIS_SelectionScheme.hxx>
+#include <AIS_ViewCube.hxx>
+#include <Graphic3d_Camera.hxx>
 #include <NCollection_Vec2.hxx>
 #include <Quantity_Color.hxx>
+#include <SelectMgr_EntityOwner.hxx>
+#include <V3d_TypeOfOrientation.hxx>
 #include <WNT_Window.hxx>
+
+#include <cmath>
+
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "ViewNativeFilter.h"
 
@@ -33,6 +45,7 @@ ViewWidget::ViewWidget (OccScene& theScene, QWidget* theParent)
 
   myView = myScene.viewer()->CreateView();
   myView->SetBackgroundColor (Quantity_Color (0.12, 0.13, 0.16, Quantity_TOC_RGB));
+  myScene.bindViewCubeAnimation (myView); // ViewCube 转向动画绑定到本视图
   bindWindow();
 }
 
@@ -172,9 +185,38 @@ void ViewWidget::mousePressEvent (QMouseEvent* theEvent)
   myLastPos = theEvent->position();
   myPressed = true;
   myDragged = false;
+}
 
-  if (theEvent->button() == Qt::LeftButton)
-    myView->StartRotation (devX (myLastPos.x()), devY (myLastPos.y()));
+void ViewWidget::orbitBy (double theYawRad, double thePitchRad)
+{
+  const occ::handle<Graphic3d_Camera> aCam = myView->Camera();
+  const gp_Pnt aCenter = aCam->Center();
+  gp_Pnt anEye = aCam->Eye();
+  gp_Dir anUp  = aCam->Up();
+
+  // 水平拖 → 绕世界竖直轴（OCCT 场景约定 Z-up）偏航
+  if (theYawRad != 0.0)
+  {
+    gp_Trsf aRot;
+    aRot.SetRotation (gp_Ax1 (aCenter, gp_Dir (0.0, 0.0, 1.0)), theYawRad);
+    anEye.Transform (aRot);
+    anUp.Transform (aRot);
+  }
+
+  // 垂直拖 → 绕相机右向量（屏幕水平轴）俯仰
+  if (thePitchRad != 0.0)
+  {
+    gp_Vec aFwd (anEye, aCenter);          // 视线方向
+    gp_Dir aRight = aFwd.Crossed (anUp);   // 相机右向量
+    gp_Trsf aRot;
+    aRot.SetRotation (gp_Ax1 (aCenter, aRight), thePitchRad);
+    anEye.Transform (aRot);
+    anUp.Transform (aRot);
+  }
+
+  aCam->SetEye (anEye);
+  aCam->SetUp (anUp);
+  myView->Redraw();
 }
 
 void ViewWidget::mouseMoveEvent (QMouseEvent* theEvent)
@@ -186,7 +228,12 @@ void ViewWidget::mouseMoveEvent (QMouseEvent* theEvent)
     if ((aPos - myLastPos).manhattanLength() > 3)
       myDragged = true;
     if (theEvent->buttons() & Qt::LeftButton)
-      myView->Rotation (devX (aPos.x()), devY (aPos.y()));
+    {
+      // 锁定 Z 轴向上的轨道旋转：拖满视口宽/高 ≈ 180°
+      const double aYaw   = (aPos.x() - myLastPos.x()) * M_PI / qMax (width(), 1);
+      const double aPitch = (aPos.y() - myLastPos.y()) * M_PI / qMax (height(), 1);
+      orbitBy (aYaw, aPitch);
+    }
     else if (theEvent->buttons() & Qt::MiddleButton)
       myView->Pan (static_cast<int> ((aPos.x() - myLastPos.x()) * devicePixelRatioF()),
                    static_cast<int> ((myLastPos.y() - aPos.y()) * devicePixelRatioF()));
@@ -210,11 +257,38 @@ void ViewWidget::mouseReleaseEvent (QMouseEvent* theEvent)
   if (theEvent->button() != Qt::LeftButton || wasDrag)
     return;
 
-  // 单击（非拖拽）→ 拾取：先 MoveTo 检测（与 hover 同一拾取路径，已验证可靠），
-  // 再 SelectDetected 提交选择。
-  // 注：不用 SelectRectangle(单点,单点)——实测该矩形拾取路径命中率不稳定。
   const int aX = devX (theEvent->position().x());
   const int aY = devY (theEvent->position().y());
+
+  // ViewCube 屏幕空间拾取：OCCT 的 MoveTo 对 TriedronPers 对象在本窗口配置下
+  // 检测不到（实测 hover/click 均无响应），故自行按已知的锚定位置命中。
+  // cube 锚定右下角 offset (100,100)（与 OccScene 中一致），size 70。
+  // 注意 aX/aY 是 OCCT 坐标（原点左下，Y 向上）。
+  {
+    int aVpW = 0, aVpH = 0;
+    myView->Window()->Size (aVpW, aVpH);
+    // TriedronPers RIGHT_LOWER + offset(100,100)：cube 中心在距右边/底边各 100 像素处
+    // （OCCT 视口坐标原点在左下，故中心 y = 100 而非 H-100）
+    const int aCubeCx = aVpW - 100;
+    const int aCubeCy = 100;
+    const int aDx = aX - aCubeCx;
+    const int aDy = aY - aCubeCy;
+    if (aDx * aDx + aDy * aDy <= 60 * 60)
+    {
+      // 按相对方位选最近的主轴面（场景约定 +Z-up；aDy>0 即屏幕上方）
+      V3d_TypeOfOrientation anOrient;
+      if (std::abs (aDy) > std::abs (aDx) * 1.4)
+        anOrient = (aDy > 0) ? V3d_TypeOfOrientation_Zup_Top : V3d_TypeOfOrientation_Zup_Bottom;
+      else if (std::abs (aDx) > std::abs (aDy) * 1.4)
+        anOrient = (aDx > 0) ? V3d_TypeOfOrientation_Zup_Right : V3d_TypeOfOrientation_Zup_Left;
+      else
+        anOrient = (aDy > 0) ? V3d_TypeOfOrientation_Zup_Front : V3d_TypeOfOrientation_Zup_Back;
+      myScene.startViewCubeAnimation (new AIS_ViewCubeOwner (myScene.viewCube(), anOrient));
+      return;
+    }
+  }
+
+  // 模型拾取：先 MoveTo 检测（与 hover 同一拾取路径，已验证可靠）。
   const AIS_SelectionScheme aScheme = (theEvent->modifiers() & Qt::CTRL)
                                     ? AIS_SelectionScheme_Add
                                     : AIS_SelectionScheme_Replace;

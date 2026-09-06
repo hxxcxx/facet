@@ -1,6 +1,11 @@
 #include "OccScene.h"
 
+#include <QTimer>
+
+#include <AIS_AnimationCamera.hxx>
 #include <AIS_Shape.hxx>
+#include <Graphic3d_Camera.hxx>
+#include <Graphic3d_TransformPers.hxx>
 #include <OpenGl_GraphicDriver.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_TypeOfHighlight.hxx>
@@ -30,7 +35,36 @@ OccScene::OccScene (facet::Document& theDoc)
   myContext->HighlightStyle (Prs3d_TypeOfHighlight_Dynamic)->SetColor (Quantity_Color (0.92, 0.94, 1.00, Quantity_TOC_RGB));
   myContext->SelectionStyle()->SetColor (Quantity_Color (1.00, 0.55, 0.10, Quantity_TOC_RGB));
 
+  // ViewCube 导航立方体：锚定右下角；锚点为对象原点，正偏移把它移入视口
+  myViewCube = new AIS_ViewCube();
+  myViewCube->SetTransformPersistence (
+    new Graphic3d_TransformPers (Graphic3d_TMF_TriedronPers, Aspect_TOTP_RIGHT_LOWER, NCollection_Vec2<int> (100, 100)));
+  myContext->Display (myViewCube, false);
+
+  connect (&myCubeAnimTimer, &QTimer::timeout, this, [this]
+  {
+    if (!myViewCube->HasAnimation())
+    {
+      myCubeAnimTimer.stop();
+      return;
+    }
+    myViewCube->UpdateAnimation (true); // 每步进一次即刷新视图
+  });
+
   myDoc.addObserver (this);
+}
+
+void OccScene::bindViewCubeAnimation (const occ::handle<V3d_View>& theView)
+{
+  // ViewCube 的转向动画作用于指定视图的相机（未绑定时 StartAnimation 无效果）
+  myViewCube->SetViewAnimation (new AIS_AnimationCamera ("ViewCube", theView));
+}
+
+void OccScene::startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner)
+{
+  myViewCube->StartAnimation (theOwner);
+  if (!myCubeAnimTimer.isActive())
+    myCubeAnimTimer.start (16); // ~60fps 步进动画
 }
 
 OccScene::~OccScene()
@@ -72,6 +106,7 @@ void OccScene::rebuildAll()
 {
   myContext->RemoveAll (false);
   myRoots.clear();
+  myContext->Display (myViewCube, false); // RemoveAll 会移除 ViewCube，重新挂回
   myDoc.walkTree ([this] (const facet::Document::NodeInfo& theNode, int /*theDepth*/, bool /*theHasChildren*/)
   {
     if (theNode.entry.empty() || myDoc.rootEntryOf (theNode.entry) != theNode.entry)
