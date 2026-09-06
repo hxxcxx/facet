@@ -52,7 +52,7 @@ ViewWidget::ViewWidget (OccScene& theScene, QWidget* theParent)
 
   myView = myScene.viewer()->CreateView();
   myView->SetBackgroundColor (Quantity_Color (0.12, 0.13, 0.16, Quantity_TOC_RGB));
-  myScene.bindViewCubeAnimation (myView); // ViewCube 转向动画绑定到本视图
+  myScene.registerView (myView); // 场景跟踪视图（fitAll 多视图操作 + ViewCube 动画绑定）
   bindWindow();
 }
 
@@ -127,11 +127,7 @@ int ViewWidget::devY (double theLogicalY) const
 
 void ViewWidget::fitAll()
 {
-  if (!myView.IsNull())
-  {
-    myView->FitAll();
-    myView->ZFitAll();
-  }
+  myScene.fitAll(); // 场景层统一实现（多视图遍历 FitAll+ZFitAll）
 }
 
 // ---- Qt 事件 ----
@@ -308,7 +304,7 @@ void ViewWidget::mouseReleaseEvent (QMouseEvent* theEvent)
   myScene.context()->MoveTo (aX, aY, myView, false);
   myScene.context()->SelectDetected (aScheme);
   myView->Redraw(); // 选择后显式重绘，否则持久高亮不上屏
-  emit selectionChanged();
+  myScene.notifySelectionChanged(); // 通知 UI 刷新选中联动（纯 C++ 回调）
 }
 
 void ViewWidget::wheelEvent (QWheelEvent* theEvent)

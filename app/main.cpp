@@ -3,6 +3,8 @@
 #include <QDir>
 
 #include "MainWindow.h"
+#include "OccScene.h"
+#include "ViewWidget.h"
 
 namespace {
 
@@ -29,7 +31,12 @@ int main (int argc, char* argv[])
   anApp.setOrganizationName (QStringLiteral ("facet"));
   setupOcctResources();
 
-  MainWindow aWindow;
+  // ---- 组装（唯一认识具体后端的地方）----
+  // 栈声明顺序 = 析构反序：窗口先析构（视图控件注销观察者），场景次之，文档最后。
+  facet::Document aDoc;
+  auto aScene = std::make_unique<OccScene> (aDoc);
+  auto* aViewWidget = new ViewWidget (*aScene); // 所有权交由 MainWindow 布局接管
+  MainWindow aWindow (aDoc, *aScene, aViewWidget);
   aWindow.show();
 
   if (argc > 1)

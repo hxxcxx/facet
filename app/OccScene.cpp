@@ -48,6 +48,24 @@ void OccScene::bindViewCubeAnimation (const occ::handle<V3d_View>& theView)
   myViewCube->SetViewAnimation (new AIS_AnimationCamera ("ViewCube", theView));
 }
 
+void OccScene::registerView (const occ::handle<V3d_View>& theView)
+{
+  bindViewCubeAnimation (theView);
+  myViews.push_back (theView);
+}
+
+void OccScene::fitAll()
+{
+  for (const occ::handle<V3d_View>& aView : myViews)
+  {
+    if (!aView.IsNull())
+    {
+      aView->FitAll();
+      aView->ZFitAll();
+    }
+  }
+}
+
 bool OccScene::startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner)
 {
   myViewCube->StartAnimation (theOwner);
@@ -170,6 +188,17 @@ occ::handle<AIS_InteractiveObject> OccScene::objectOfRoot (const std::string& th
 
 // ---- 选择 ----
 
+void OccScene::setSelectionChangedCallback (std::function<void()> theCallback)
+{
+  mySelectionChangedCallback = std::move (theCallback);
+}
+
+void OccScene::notifySelectionChanged() const
+{
+  if (mySelectionChangedCallback)
+    mySelectionChangedCallback();
+}
+
 void OccScene::setSelectionMode (SelectionMode theMode)
 {
   if (myMode == theMode)
@@ -249,7 +278,7 @@ std::vector<std::string> OccScene::selectedRootEntries() const
   return aResult;
 }
 
-OccScene::PickSummary OccScene::pickSummary() const
+PickSummary OccScene::pickSummary() const
 {
   PickSummary aSummary;
   const auto aRoots = selectedRootEntries();

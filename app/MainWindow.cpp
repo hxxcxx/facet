@@ -20,21 +20,25 @@
 
 #include <optional>
 
-#include "ViewWidget.h"
+// 注意：本文件面向 SceneView 接口编程，不 include 任何渲染后端头。
 
 namespace {
 constexpr int kTreeEntryRole = Qt::UserRole;
 }
 
-MainWindow::MainWindow (QWidget* theParent)
-: QMainWindow (theParent),
-  myDoc(),
-  myScene (std::make_unique<OccScene> (myDoc)),
-  myBridge (myDoc)
+MainWindow::~MainWindow() = default;
+
+MainWindow::MainWindow (facet::Document& theDoc, SceneView& theScene, QWidget* theViewWidget)
+: QMainWindow (nullptr),
+  myDoc (theDoc),
+  myScene (theScene),
+  myViewWidget (theViewWidget),
+  myBridge (theDoc)
 {
   setWindowTitle (QStringLiteral ("facet — STEP 查看器"));
   resize (1280, 800);
   buildUi();
+  myScene.setSelectionChangedCallback ([this] { onSelectionChanged(); });
   connect (&myBridge, &DocQtBridge::docEvent, this, &MainWindow::onDocEvent);
   refreshUndoRedoActions();
 }
@@ -43,9 +47,7 @@ MainWindow::MainWindow (QWidget* theParent)
 
 void MainWindow::buildUi()
 {
-  myView = new ViewWidget (*myScene, this);
-  setCentralWidget (myView);
-  connect (myView, &ViewWidget::selectionChanged, this, &MainWindow::onSelectionChanged);
+  setCentralWidget (myViewWidget); // 后端视图控件（所有权由布局接管）
 
   // 工具栏
   QToolBar* aBar = addToolBar (QStringLiteral ("主工具栏"));
@@ -69,7 +71,7 @@ void MainWindow::buildUi()
   aDispBox->addItems ({ QStringLiteral ("着色"), QStringLiteral ("线框") });
   connect (aDispBox, &QComboBox::currentIndexChanged, this, [this] (int theIndex)
   {
-    myScene->setDisplayShaded (theIndex == 0);
+    myScene.setDisplayShaded (theIndex == 0);
   });
   aBar->addWidget (aDispBox);
 
@@ -77,7 +79,7 @@ void MainWindow::buildUi()
   mySelModeBox->addItems ({ QStringLiteral ("选择: 零件"), QStringLiteral ("选择: 面"), QStringLiteral ("选择: 边") });
   connect (mySelModeBox, &QComboBox::currentIndexChanged, this, [this] (int theIndex)
   {
-    myScene->setSelectionMode (theIndex == 0 ? SelectionMode::Part
+    myScene.setSelectionMode (theIndex == 0 ? SelectionMode::Part
                              : theIndex == 1 ? SelectionMode::Face
                                              : SelectionMode::Edge);
     refreshSelectionUi();
@@ -85,12 +87,12 @@ void MainWindow::buildUi()
   aBar->addWidget (mySelModeBox);
 
   aBar->addSeparator();
-  QAction* aHideAct = aBar->addAction (QStringLiteral ("隐藏选中"), [this] { myScene->setVisibilityOfSelected (false); });
-  QAction* aShowAct = aBar->addAction (QStringLiteral ("显示选中"), [this] { myScene->setVisibilityOfSelected (true); });
+  QAction* aHideAct = aBar->addAction (QStringLiteral ("隐藏选中"), [this] { myScene.setVisibilityOfSelected (false); });
+  QAction* aShowAct = aBar->addAction (QStringLiteral ("显示选中"), [this] { myScene.setVisibilityOfSelected (true); });
   aHideAct->setToolTip (QStringLiteral ("提交一条可撤销的隐藏命令"));
   aShowAct->setToolTip (QStringLiteral ("提交一条可撤销的显示命令"));
 
-  QAction* aFitAct = aBar->addAction (QStringLiteral ("适配视图"), [this] { myView->fitAll(); });
+  QAction* aFitAct = aBar->addAction (QStringLiteral ("适配视图"), [this] { myScene.fitAll(); });
 
   // 左侧：装配树
   auto* aTreeDock = new QDockWidget (QStringLiteral ("装配结构"), this);
@@ -141,7 +143,7 @@ void MainWindow::openStepFile (const QString& thePath)
                           QStringLiteral ("STEP 文件加载失败：\n%1").arg (thePath));
     return;
   }
-  myView->fitAll();
+  myScene.fitAll();
 }
 
 void MainWindow::onOpenStep()
@@ -177,7 +179,7 @@ void MainWindow::onOpenDocument()
   const bool isOk = myDoc.openDocument (aPath.toStdString());
   QApplication::restoreOverrideCursor();
   if (isOk)
-    myView->fitAll();
+    myScene.fitAll();
   else
     QMessageBox::warning (this, QStringLiteral ("facet"), QStringLiteral ("文档打开失败。"));
 }
@@ -279,7 +281,7 @@ void MainWindow::onTreeCurrentChanged()
   {
     const std::string aRoot = myDoc.rootEntryOf (anEntry);
     if (!aRoot.empty())
-      myScene->selectRoots ({ aRoot });
+      myScene.selectRoots ({ aRoot });
   }
   refreshPropertyPanel();
 }
@@ -293,7 +295,7 @@ void MainWindow::onSelectionChanged()
 
 void MainWindow::refreshSelectionUi()
 {
-  const std::vector<std::string> aRoots = myScene->selectedRootEntries();
+  const std::vector<std::string> aRoots = myScene.selectedRootEntries();
   if (!aRoots.empty())
   {
     myCurrentEntry = aRoots.front();
@@ -341,7 +343,7 @@ void MainWindow::refreshPropertyPanel()
   }
 
   // 面/边选择模式：补充子形状摘要
-  const OccScene::PickSummary aPick = myScene->pickSummary();
+  const PickSummary aPick = myScene.pickSummary();
   if (!aPick.subShapeKind.empty())
   {
     anInfoText += QStringLiteral ("\n选中子形状: %1").arg (QString::fromStdString (aPick.subShapeKind));

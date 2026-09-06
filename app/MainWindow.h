@@ -7,7 +7,7 @@
 #include <QMainWindow>
 
 #include "DocQtBridge.h"
-#include "OccScene.h"
+#include "SceneView.h"
 
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -19,11 +19,16 @@ class QComboBox;
 class QAction;
 class ViewWidget;
 
+/// 组合根：只认识 Document + SceneView 接口 + 视图控件（QWidget*）。
+/// 具体后端（OccScene/ViewWidget）由 main.cpp 组装并注入，MainWindow
+/// 不维护任何渲染后端类型——新增 OSG 等后端时本类零改动。
 class MainWindow final : public QMainWindow
 {
   Q_OBJECT
 public:
-  explicit MainWindow (QWidget* theParent = nullptr);
+  /// @param theViewWidget  后端创建的视图控件（所有权交由本窗口的布局接管）
+  MainWindow (facet::Document& theDoc, SceneView& theScene, QWidget* theViewWidget);
+  ~MainWindow() override;
 
   /// 打开 STEP（供命令行参数/启动调用；同步装载，完成后自适应视图）。
   void openStepFile (const QString& thePath);
@@ -47,13 +52,13 @@ private:
   void refreshSelectionUi();              // 视图选择 → 树/面板同步
   void syncTreeToEntry (const std::string& theEntry);
 
-  // ---- 组合根：成员声明顺序即依赖顺序，析构反序（桥 → 场景 → 文档）----
-  facet::Document        myDoc;
-  std::unique_ptr<OccScene> myScene;
-  DocQtBridge            myBridge;
+  // ---- 注入的依赖（引用成员；生命周期由 main.cpp 组装顺序保证）----
+  facet::Document& myDoc;
+  SceneView&       myScene;      ///< 渲染后端接口
+  QWidget*         myViewWidget = nullptr; ///< 后端视图控件（centralWidget 接管）
+  DocQtBridge      myBridge;
 
   // ---- UI（Qt 父子结构管理生命周期）----
-  ViewWidget*  myView      = nullptr;
   QTreeWidget* myTree      = nullptr;
   QLineEdit*   myNameEdit  = nullptr;
   QPushButton* myColorBtn  = nullptr;

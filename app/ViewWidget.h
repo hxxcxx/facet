@@ -73,12 +73,9 @@ public:
   /// 原生 WM_SIZE 到达时的即时处理（由原生事件过滤器调用）。
   void onNativeResized();
 
-  /// 锁定 Z 轴向上的轨道旋转（标准 CAD 手感）：
-  /// theYawRad 绕世界竖直轴、thePitchRad 绕屏幕水平轴，模型永不歪斜。
+  /// 相机轴轨道旋转（Maya/SolidWorks 式）：水平拖绕当前视角竖直轴、
+  /// 垂直拖绕屏幕水平轴，任意姿态有效、地平线不歪。
   void orbitBy (double theYawRad, double thePitchRad);
-
-signals:
-  void selectionChanged(); // 单击选择/加选后发出，UI 面板据此刷新
 
 protected:
   void paintEvent (QPaintEvent* theEvent) override;
