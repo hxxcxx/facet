@@ -104,6 +104,7 @@ private:
   occ::handle<V3d_View>       myView;
   occ::handle<Aspect_Window>  myWindow;
   QTimer                      myResizeSettle;   ///< resize 防抖，落定后重建表面
+  QTimer                      myCubeAnimTimer;  ///< ViewCube 转向动画步进（~60fps）
   std::unique_ptr<facet::ViewNativeFilter> myNativeFilter; ///< 原生消息层尺寸/擦除处理
   WId                         myBoundWinId = 0;
   QPointF                     myLastPos;     // 逻辑坐标

@@ -2,8 +2,6 @@
 // 把 facet::Document 投影为 XCAFPrs_AISObject 并订阅事件做增量同步。
 #pragma once
 
-#include <QObject>
-#include <QTimer>
 #include <map>
 #include <string>
 #include <vector>
@@ -32,9 +30,8 @@ enum class SelectionMode
 ///
 /// 限制（v1 语义）：隐藏/显示作用在“显示根”粒度——XCAFPrs_AISObject
 /// 以整棵装配子树为一个交互对象，暂不支持装配内单个实例的独立隐藏。
-class OccScene final : public QObject, public facet::IDocObserver
+class OccScene final : public facet::IDocObserver
 {
-  Q_OBJECT
 public:
   explicit OccScene (facet::Document& theDoc);
   ~OccScene() override;
@@ -48,8 +45,13 @@ public:
   void          setSelectionMode (SelectionMode theMode);
   SelectionMode selectionMode() const { return myMode; }
 
-  /// 启动 ViewCube 面点击的相机转向动画（内部 QTimer 驱动，非阻塞）。
-  void startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner);
+  /// 启动 ViewCube 面点击的相机转向动画。
+  /// @return 动画已开始（随后以 ~60fps 轮询 stepViewCubeAnimation 直至其返回 false）
+  bool startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner);
+
+  /// 步进 ViewCube 动画并刷新视图。
+  /// @return TRUE = 动画未结束，需继续轮询
+  bool stepViewCubeAnimation();
 
   /// 绑定 ViewCube 动画作用的视图（每个视图创建后调用一次）。
   void bindViewCubeAnimation (const occ::handle<V3d_View>& theView);
@@ -92,7 +94,6 @@ private:
   occ::handle<V3d_Viewer>             myViewer;
   occ::handle<AIS_InteractiveContext> myContext;
   occ::handle<AIS_ViewCube>           myViewCube;   ///< 右下角导航立方体
-  QTimer                              myCubeAnimTimer; ///< ViewCube 动画步进
   std::map<std::string, occ::handle<AIS_InteractiveObject>> myRoots; ///< 显示根 entry → AIS 对象
   SelectionMode myMode   = SelectionMode::Part;
   bool          myShaded = true;   ///< 当前全局显示模式（新显示对象跟随）

@@ -39,6 +39,13 @@ ViewWidget::ViewWidget (OccScene& theScene, QWidget* theParent)
   myResizeSettle.setInterval (150);
   connect (&myResizeSettle, &QTimer::timeout, this, [this] { rebuildSurface(); });
 
+  myCubeAnimTimer.setInterval (16); // ~60fps
+  connect (&myCubeAnimTimer, &QTimer::timeout, this, [this]
+  {
+    if (!myScene.stepViewCubeAnimation())
+      myCubeAnimTimer.stop();
+  });
+
   myNativeFilter = std::make_unique<facet::ViewNativeFilter>();
   myNativeFilter->OnNativeResize = [this] { onNativeResized(); };
   QCoreApplication::instance()->installNativeEventFilter (myNativeFilter.get());
@@ -283,7 +290,8 @@ void ViewWidget::mouseReleaseEvent (QMouseEvent* theEvent)
         anOrient = (aDx > 0) ? V3d_TypeOfOrientation_Zup_Right : V3d_TypeOfOrientation_Zup_Left;
       else
         anOrient = (aDy > 0) ? V3d_TypeOfOrientation_Zup_Front : V3d_TypeOfOrientation_Zup_Back;
-      myScene.startViewCubeAnimation (new AIS_ViewCubeOwner (myScene.viewCube(), anOrient));
+      if (myScene.startViewCubeAnimation (new AIS_ViewCubeOwner (myScene.viewCube(), anOrient)))
+        myCubeAnimTimer.start();
       return;
     }
   }

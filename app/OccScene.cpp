@@ -1,7 +1,5 @@
 #include "OccScene.h"
 
-#include <QTimer>
-
 #include <AIS_AnimationCamera.hxx>
 #include <AIS_Shape.hxx>
 #include <Graphic3d_Camera.hxx>
@@ -41,16 +39,6 @@ OccScene::OccScene (facet::Document& theDoc)
     new Graphic3d_TransformPers (Graphic3d_TMF_TriedronPers, Aspect_TOTP_RIGHT_LOWER, NCollection_Vec2<int> (100, 100)));
   myContext->Display (myViewCube, false);
 
-  connect (&myCubeAnimTimer, &QTimer::timeout, this, [this]
-  {
-    if (!myViewCube->HasAnimation())
-    {
-      myCubeAnimTimer.stop();
-      return;
-    }
-    myViewCube->UpdateAnimation (true); // 每步进一次即刷新视图
-  });
-
   myDoc.addObserver (this);
 }
 
@@ -60,11 +48,18 @@ void OccScene::bindViewCubeAnimation (const occ::handle<V3d_View>& theView)
   myViewCube->SetViewAnimation (new AIS_AnimationCamera ("ViewCube", theView));
 }
 
-void OccScene::startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner)
+bool OccScene::startViewCubeAnimation (const occ::handle<AIS_ViewCubeOwner>& theOwner)
 {
   myViewCube->StartAnimation (theOwner);
-  if (!myCubeAnimTimer.isActive())
-    myCubeAnimTimer.start (16); // ~60fps 步进动画
+  return myViewCube->HasAnimation();
+}
+
+bool OccScene::stepViewCubeAnimation()
+{
+  if (!myViewCube->HasAnimation())
+    return false;
+  myViewCube->UpdateAnimation (true); // 每步进一次即刷新视图
+  return myViewCube->HasAnimation();
 }
 
 OccScene::~OccScene()
