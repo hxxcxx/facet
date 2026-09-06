@@ -2,6 +2,9 @@
 
 #include <AIS_Shape.hxx>
 #include <OpenGl_GraphicDriver.hxx>
+#include <Prs3d_Drawer.hxx>
+#include <Prs3d_TypeOfHighlight.hxx>
+#include <Quantity_Color.hxx>
 #include <SelectMgr_EntityOwner.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <TDF_Tool.hxx>
@@ -20,6 +23,13 @@ OccScene::OccScene (facet::Document& theDoc)
   myViewer->SetLightOn(); // 激活默认灯光（缺省只定义不点亮，视图会渲染成黑）
 
   myContext = new AIS_InteractiveContext (myViewer);
+
+  // 显示模式与高亮样式（区分 hover 与选中）
+  myContext->SetDisplayMode (AIS_Shaded, false);
+  // 悬停：浅白描边感；选中：醒目橙色（改现有 Drawer，遵循官方 Tip 避免重建样式）
+  myContext->HighlightStyle (Prs3d_TypeOfHighlight_Dynamic)->SetColor (Quantity_Color (0.92, 0.94, 1.00, Quantity_TOC_RGB));
+  myContext->SelectionStyle()->SetColor (Quantity_Color (1.00, 0.55, 0.10, Quantity_TOC_RGB));
+
   myDoc.addObserver (this);
 }
 
@@ -81,6 +91,8 @@ void OccScene::displayRoot (const std::string& theEntry)
   // 边是一维图元，提高拾取容差（像素）
   myContext->SetSelectionSensitivity (anObject, AIS_Shape::SelectionMode (TopAbs_EDGE), 8);
   applySelectionModeToObject (anObject);
+  // 新对象默认自身线框模式，需显式跟随全局显示模式
+  myContext->SetDisplayMode (anObject, myShaded ? AIS_Shaded : AIS_WireFrame, false);
   myContext->Display (anObject, false);
   myRoots[theEntry] = anObject;
 }
@@ -160,6 +172,9 @@ void OccScene::applySelectionModeToObject (const occ::handle<AIS_InteractiveObje
 
 void OccScene::setDisplayShaded (bool theShaded)
 {
+  if (myShaded == theShaded)
+    return;
+  myShaded = theShaded;
   myContext->SetDisplayMode (theShaded ? AIS_Shaded : AIS_WireFrame, true);
 }
 

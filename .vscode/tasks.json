@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "facet: 构建 Debug",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "--build", "--preset", "debug"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": [ "$msCompile" ]
+    },
+    {
+      "label": "facet: 构建 Release",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "--build", "--preset", "release"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [ "$msCompile" ]
+    },
+    {
+      "label": "facet: 重新配置 (CMake)",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "--preset", "msvc-x64"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

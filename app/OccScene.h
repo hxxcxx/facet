@@ -78,5 +78,6 @@ private:
   occ::handle<V3d_Viewer>             myViewer;
   occ::handle<AIS_InteractiveContext> myContext;
   std::map<std::string, occ::handle<AIS_InteractiveObject>> myRoots; ///< 显示根 entry → AIS 对象
-  SelectionMode myMode = SelectionMode::Part;
+  SelectionMode myMode   = SelectionMode::Part;
+  bool          myShaded = true;   ///< 当前全局显示模式（新显示对象跟随）
 };

@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "调试 facet (Debug)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/bin/Debug/facet_app.exe",
+      "args": [
+        "F:/dev/occ8.0.1/opencascade/data/step/screw.step"
+      ],
+      "cwd": "${workspaceFolder}/build/bin/Debug",
+      "stopAtEntry": false,
+      "preLaunchTask": "facet: 构建 Debug"
+    },
+    {
+      "name": "运行 facet (Release, 不调试)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/bin/Release/facet_app.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/build/bin/Release",
+      "stopAtEntry": false,
+      "preLaunchTask": "facet: 构建 Release"
+    },
+    {
+      "name": "调试 facet_tests (集成测试)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/bin/Debug/facet_tests.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/build/bin/Debug",
+      "console": "integratedTerminal",
+      "preLaunchTask": "facet: 构建 Debug"
+    }
+  ]
+}

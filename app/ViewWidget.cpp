@@ -210,14 +210,17 @@ void ViewWidget::mouseReleaseEvent (QMouseEvent* theEvent)
   if (theEvent->button() != Qt::LeftButton || wasDrag)
     return;
 
-  // 单击（非拖拽）→ 拾取
+  // 单击（非拖拽）→ 拾取：先 MoveTo 检测（与 hover 同一拾取路径，已验证可靠），
+  // 再 SelectDetected 提交选择。
+  // 注：不用 SelectRectangle(单点,单点)——实测该矩形拾取路径命中率不稳定。
   const int aX = devX (theEvent->position().x());
   const int aY = devY (theEvent->position().y());
   const AIS_SelectionScheme aScheme = (theEvent->modifiers() & Qt::CTRL)
                                     ? AIS_SelectionScheme_Add
                                     : AIS_SelectionScheme_Replace;
-  myScene.context()->SelectRectangle (NCollection_Vec2<int> (aX, aY), NCollection_Vec2<int> (aX, aY),
-                                      myView, aScheme);
+  myScene.context()->MoveTo (aX, aY, myView, false);
+  myScene.context()->SelectDetected (aScheme);
+  myView->Redraw(); // 选择后显式重绘，否则持久高亮不上屏
   emit selectionChanged();
 }
 

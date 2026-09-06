@@ -1,0 +1,9 @@
+{
+  // 与命令行构建保持同一 build 目录与生成器（若安装了 CMake Tools 扩展）
+  "cmake.buildDirectory": "${workspaceFolder}/build",
+  "cmake.generator": "Visual Studio 18 2026",
+  "cmake.platform": "x64",
+  "files.associations": {
+    "*.hxx": "cpp"
+  }
+}
