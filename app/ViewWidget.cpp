@@ -201,24 +201,28 @@ void ViewWidget::orbitBy (double theYawRad, double thePitchRad)
   gp_Pnt anEye = aCam->Eye();
   gp_Dir anUp  = aCam->Up();
 
-  // 水平拖 → 绕世界竖直轴（OCCT 场景约定 Z-up）偏航
+  // 水平拖 → 绕相机 up 轴（当前视角的竖直轴）。
+  // 不绕世界 Z：俯视/仰视时视线与 Z 平行会退化为原地自旋（锁死）。
   if (theYawRad != 0.0)
   {
     gp_Trsf aRot;
-    aRot.SetRotation (gp_Ax1 (aCenter, gp_Dir (0.0, 0.0, 1.0)), theYawRad);
+    aRot.SetRotation (gp_Ax1 (aCenter, anUp), theYawRad);
     anEye.Transform (aRot);
-    anUp.Transform (aRot);
   }
 
-  // 垂直拖 → 绕相机右向量（屏幕水平轴）俯仰
+  // 垂直拖 → 绕相机右向量（屏幕水平轴）俯仰。
+  // 两轴都与当前视角绑定且互不产生滚转分量：任意姿态有效，地平线不歪。
   if (thePitchRad != 0.0)
   {
     gp_Vec aFwd (anEye, aCenter);          // 视线方向
-    gp_Dir aRight = aFwd.Crossed (anUp);   // 相机右向量
-    gp_Trsf aRot;
-    aRot.SetRotation (gp_Ax1 (aCenter, aRight), thePitchRad);
-    anEye.Transform (aRot);
-    anUp.Transform (aRot);
+    gp_Vec aRight = aFwd.Crossed (anUp);   // 相机右向量
+    if (aRight.Magnitude() > 1e-6)         // 俯仰至视线与 up 共线时退化为零，跳过
+    {
+      gp_Trsf aRot;
+      aRot.SetRotation (gp_Ax1 (aCenter, gp_Dir (aRight)), thePitchRad);
+      anEye.Transform (aRot);
+      anUp.Transform (aRot);
+    }
   }
 
   aCam->SetEye (anEye);
@@ -236,9 +240,10 @@ void ViewWidget::mouseMoveEvent (QMouseEvent* theEvent)
       myDragged = true;
     if (theEvent->buttons() & Qt::LeftButton)
     {
-      // 锁定 Z 轴向上的轨道旋转：拖满视口宽/高 ≈ 180°
-      const double aYaw   = (aPos.x() - myLastPos.x()) * M_PI / qMax (width(), 1);
-      const double aPitch = (aPos.y() - myLastPos.y()) * M_PI / qMax (height(), 1);
+      // 锁定 Z 轴向上的轨道旋转：拖满视口宽/高 ≈ 180°。
+      // 取反号是主流 CAD 约定：往右拖模型朝右转、往下拖模型顶部朝用户倾倒
+      const double aYaw   = -(aPos.x() - myLastPos.x()) * M_PI / qMax (width(), 1);
+      const double aPitch = -(aPos.y() - myLastPos.y()) * M_PI / qMax (height(), 1);
       orbitBy (aYaw, aPitch);
     }
     else if (theEvent->buttons() & Qt::MiddleButton)
