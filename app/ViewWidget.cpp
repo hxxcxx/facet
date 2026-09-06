@@ -313,6 +313,7 @@ void ViewWidget::mouseReleaseEvent (QMouseEvent* theEvent)
 
 void ViewWidget::wheelEvent (QWheelEvent* theEvent)
 {
-  const double aCoef = (theEvent->angleDelta().y() > 0) ? 0.9 : 1.0 / 0.9;
+  // 主流约定：向上滚 = 放大（拉近）；SetZoom 系数 >1 为放大
+  const double aCoef = (theEvent->angleDelta().y() > 0) ? 1.0 / 0.9 : 0.9;
   myView->SetZoom (aCoef, true);
 }
