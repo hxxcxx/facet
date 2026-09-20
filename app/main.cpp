@@ -1,10 +1,17 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QSplitter>
 
 #include "MainWindow.h"
+#include "MultiSceneView.h"
 #include "OccScene.h"
 #include "ViewWidget.h"
+
+#ifdef FACET_HAVE_OSG
+  #include "OsgSceneView.h"
+  #include "OsgViewWidget.h"
+#endif
 
 namespace {
 
@@ -32,11 +39,30 @@ int main (int argc, char* argv[])
   setupOcctResources();
 
   // ---- 组装（唯一认识具体后端的地方）----
-  // 栈声明顺序 = 析构反序：窗口先析构（视图控件注销观察者），场景次之，文档最后。
+  // 栈声明顺序 = 析构反序：窗口先析构（视图控件随布局销毁），组合器/后端次之，文档最后。
   facet::Document aDoc;
-  auto aScene = std::make_unique<OccScene> (aDoc);
-  auto* aViewWidget = new ViewWidget (*aScene); // 所有权交由 MainWindow 布局接管
-  MainWindow aWindow (aDoc, *aScene, aViewWidget);
+  auto aMulti = std::make_unique<MultiSceneView>();
+  auto aOccScene = std::make_unique<OccScene> (aDoc);
+  auto* aOccWidget = new ViewWidget (*aOccScene); // 所有权交由 MainWindow 布局接管
+  aMulti->addBackend (std::move (aOccScene));     // 后端所有权移交组合器
+
+  QWidget* aCentral = aOccWidget; // 传给 MainWindow 的"视图控件"
+
+#ifdef FACET_HAVE_OSG
+  // OSG 双后端并存：同一文档广播给两个后端，选择经组合器跨后端传播
+  auto aOsgScene = std::make_unique<OsgSceneView> (aDoc);
+  auto* aOsgWidget = new OsgViewWidget (*aOsgScene);
+  aMulti->addBackend (std::move (aOsgScene));
+
+  auto* aSplit = new QSplitter (Qt::Horizontal);
+  aSplit->addWidget (aOccWidget);
+  aSplit->addWidget (aOsgWidget);
+  aSplit->setStretchFactor (0, 1);
+  aSplit->setStretchFactor (1, 1);
+  aCentral = aSplit;
+#endif
+
+  MainWindow aWindow (aDoc, *aMulti, aCentral);
   aWindow.show();
 
   if (argc > 1)

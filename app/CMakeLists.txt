@@ -7,7 +7,9 @@ add_executable (facet_app WIN32
   ViewWidget.h    ViewWidget.cpp
   ViewNativeFilter.h ViewNativeFilter.cpp
   OccScene.h      OccScene.cpp
-  DocQtBridge.h   DocQtBridge.cpp)
+  MultiSceneView.h MultiSceneView.cpp
+  DocQtBridge.h   DocQtBridge.cpp
+  SceneView.h)
 
 target_link_libraries (facet_app PRIVATE
   facet::core
@@ -16,6 +18,39 @@ target_link_libraries (facet_app PRIVATE
 foreach (_lib ${FACET_OCCT_APP_LIBS})
   target_link_libraries (facet_app PRIVATE OCCT::${_lib})
 endforeach()
+
+# ---- 可选 OSG 双后端（未找到时自动跳过，主线不受影响）----
+option (FACET_WITH_OSG "启用 OSG 双渲染后端" ON)
+if (FACET_WITH_OSG)
+  find_package (OpenSceneGraph QUIET COMPONENTS osgViewer osgDB osgUtil osgGA osg)
+  if (OpenSceneGraph_FOUND)
+    message (STATUS "facet: OSG 后端已启用 (${OpenSceneGraph_VERSION})")
+    target_sources (facet_app PRIVATE
+      OsgSceneView.h  OsgSceneView.cpp
+      OsgViewWidget.h OsgViewWidget.cpp)
+    target_compile_definitions (facet_app PRIVATE FACET_HAVE_OSG=1)
+    target_include_directories (facet_app PRIVATE ${OPENSCENEGRAPH_INCLUDE_DIRS})
+    target_link_libraries (facet_app PRIVATE ${OPENSCENEGRAPH_LIBRARIES})
+    if (MSVC)
+      # OSG 头要求 M_PI 等 POSIX 数学常量；wgl*（OsgViewWidget 的上下文让位）在 Opengl32
+      target_compile_definitions (facet_app PRIVATE _USE_MATH_DEFINES)
+      target_link_libraries (facet_app PRIVATE Opengl32)
+    endif()
+
+    # 运行时根：从 include 路径回推 vcpkg 的 installed/<triplet>
+    list (GET OPENSCENEGRAPH_INCLUDE_DIRS 0 _facet_osg_inc)
+    cmake_path (GET _facet_osg_inc PARENT_PATH _facet_osg_root)
+    add_custom_command (TARGET facet_app POST_BUILD
+      COMMAND "${CMAKE_COMMAND}"
+        -DFROM_DIR="$<IF:$<CONFIG:Debug>,${_facet_osg_root}/debug/bin,${_facet_osg_root}/bin>"
+        -DTO_DIR="$<TARGET_FILE_DIR:facet_app>"
+        -DOSG_VER="${OpenSceneGraph_VERSION}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeployOsg.cmake"
+      COMMENT "部署 OSG 运行库（osg*/OpenThreads/插件）")
+  else()
+    message (STATUS "facet: 未找到 OpenSceneGraph，OSG 后端未启用（vcpkg: F:/dev/vcpkg）")
+  endif()
+endif()
 
 # ---- 运行时部署 ----
 # 1) Qt：windeployqt（自动按构建配置选择 debug/release DLL）
